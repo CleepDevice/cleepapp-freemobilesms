@@ -3,9 +3,7 @@
 from cleep.libs.tests import session
 import unittest
 import logging
-import sys
 
-sys.path.append("../")
 from backend.freemobilesms import Freemobilesms
 from cleep.exception import InvalidParameter, MissingParameter, CommandError
 from unittest.mock import patch, MagicMock, Mock, ANY
