@@ -15,6 +15,7 @@
 
 - Config note image used a missing `freemobile.png` filename (now `freemobilesms.png`)
 - Debug logs no longer include the API key in the request URL
+- Unit tests: install `responses` via `tests/requirements.txt` (CI still runs cleepcli 1.50.24)
 
 ## [1.1.0] - 2025-01-31
 
