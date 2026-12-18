@@ -1,46 +1,83 @@
 <div layout="column" ng-cloak class="module-padding">
+    <config-tabs cl-selected="$ctrl.tabIndex">
+        <config-tab cl-id="setup" cl-label="Setup" cl-icon="message-processing">
+            <config-section cl-title="Status" cl-icon="list-status"></config-section>
+            <config-basic
+                ng-if="$ctrl.loadingConfig"
+                cl-title="Loading configuration…"
+                cl-subtitle="Please wait"
+                cl-icon="timer-sand"
+                cl-loading="true"
+            ></config-basic>
+            <config-basic
+                ng-if="!$ctrl.loadingConfig && $ctrl.hasCredentials"
+                cl-title="Ready"
+                cl-subtitle="Alert profiles can be delivered as SMS"
+                cl-icon="check-circle"
+            ></config-basic>
+            <config-basic
+                ng-if="!$ctrl.loadingConfig && !$ctrl.hasCredentials"
+                cl-title="Not configured"
+                cl-subtitle="Save your Free Mobile credentials to enable SMS alerts"
+                cl-icon="alert-circle-outline"
+            ></config-basic>
 
-    <config-note
-        cl-type="info"
-        cl-icon="information"
-        cl-img-src="freemobilesms.png"
-        cl-img-width="96"
-        cl-note="<p><a href='https://mobile.free.fr/' target='_blank'>Free Mobile</a> lets subscribers send free SMS to their own phone.</p><p>In your <a href='https://mobile.free.fr/moncompte' target='_blank'>Free account</a>, open <b>Mon forfait mobile → Mes options → Notifications par SMS</b>, enable the option, then copy the user id and API key below.</p>"
-    ></config-note>
+            <config-section cl-title="Credentials" cl-icon="key-variant"></config-section>
+            <config-text
+                cl-title="User id"
+                cl-subtitle="8 digits from Free Mobile notifications"
+                cl-model="$ctrl.userid"
+                cl-placeholder="12345678"
+                cl-required="true"
+                cl-min="8"
+                cl-max="8"
+                cl-disabled="$ctrl.loading || $ctrl.loadingConfig"
+            ></config-text>
+            <config-text
+                cl-title="API key"
+                cl-subtitle="Never shown again after save — leave blank to keep the current key"
+                cl-model="$ctrl.apikey"
+                cl-placeholder="API key"
+                cl-password="true"
+                cl-disabled="$ctrl.loading || $ctrl.loadingConfig"
+            ></config-text>
+            <config-button
+                cl-title="Save credentials"
+                cl-subtitle="Stored on the device only"
+                cl-btn-icon="content-save-outline"
+                cl-btn-label="Save"
+                cl-click="$ctrl.setCredentials()"
+                cl-disabled="$ctrl.loading || $ctrl.loadingConfig || !$ctrl.canSave()"
+            ></config-button>
 
-    <config-section cl-title="Credentials" cl-icon="key-variant"></config-section>
-    <config-text
-        cl-title="User id"
-        cl-subtitle="8 digits from Free Mobile notifications"
-        cl-model="$ctrl.userid"
-        cl-placeholder="12345678"
-        cl-disabled="$ctrl.loading"
-    ></config-text>
-    <config-text
-        cl-title="API key"
-        cl-subtitle="Leave blank when saving to keep the current key"
-        cl-model="$ctrl.apikey"
-        cl-placeholder="API key"
-        cl-password="true"
-        cl-disabled="$ctrl.loading"
-    ></config-text>
-    <config-button
-        cl-title="Save credentials"
-        cl-subtitle="Stored on the device; the API key is never shown again"
-        cl-btn-icon="content-save-outline"
-        cl-btn-label="Save"
-        cl-click="$ctrl.setCredentials()"
-        cl-disabled="$ctrl.loading || !$ctrl.userid"
-    ></config-button>
+            <config-section cl-title="Test" cl-icon="send"></config-section>
+            <config-button
+                cl-title="Send a test SMS"
+                cl-subtitle="Sends: Hello this is Cleep"
+                cl-btn-icon="send"
+                cl-btn-label="Send test"
+                cl-click="$ctrl.test()"
+                cl-disabled="$ctrl.loading || $ctrl.loadingConfig || !$ctrl.hasCredentials"
+            ></config-button>
+        </config-tab>
 
-    <config-section cl-title="Test" cl-icon="message-processing-outline"></config-section>
-    <config-button
-        cl-title="Send a test SMS"
-        cl-subtitle="Sends “Hello this is Cleep” to your Free Mobile line"
-        cl-btn-icon="send"
-        cl-btn-label="Send test"
-        cl-click="$ctrl.test()"
-        cl-disabled="$ctrl.loading || !$ctrl.hasCredentials"
-    ></config-button>
-
+        <config-tab cl-id="help" cl-label="Help" cl-icon="help-circle-outline">
+            <config-note
+                cl-type="info"
+                cl-img-src="freemobilesms.png"
+                cl-img-width="96"
+                cl-note="<p><a href='https://mobile.free.fr/' target='_blank'>Free Mobile</a> lets subscribers send free SMS to their own phone via the notification API.</p>"
+            ></config-note>
+            <config-section cl-title="How to get credentials" cl-icon="list-status"></config-section>
+            <config-list
+                cl-items="$ctrl.helpSteps"
+                cl-empty="No steps"
+            ></config-list>
+            <config-note
+                cl-type="note"
+                cl-icon="information-outline"
+                cl-note="<p>Official account page: <a href='https://mobile.free.fr/moncompte' target='_blank'>mobile.free.fr/moncompte</a> → <b>Mon forfait mobile → Mes options → Notifications par SMS</b>.</p>"
+            ></config-note>
+        </config-tab>
+    </config-tabs>
 </div>

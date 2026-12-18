@@ -9,20 +9,41 @@ function(toast, freemobilesmsService, cleepService) {
 
     const freemobilesmsController = function() {
         const self = this;
+        self.tabIndex = 'setup';
         self.userid = '';
         self.apikey = '';
         self.hasCredentials = false;
         self.loading = false;
+        self.loadingConfig = true;
+        self.helpSteps = [
+            'Open your Free Mobile account (mobile.free.fr/moncompte)',
+            'Go to Mon forfait mobile → Mes options → Notifications par SMS',
+            'Enable the option and copy the 8-digit user id + API key',
+            'Paste them in Setup, save, then Send test',
+        ];
 
         self.$onInit = function() {
             self.__reloadConfig();
         };
 
+        self.canSave = function() {
+            const userid = String(self.userid || '').trim();
+            if (!/^\d{8}$/.test(userid)) {
+                return false;
+            }
+            // First-time setup needs an API key; later saves may leave it blank.
+            return self.hasCredentials || String(self.apikey || '').trim().length > 0;
+        };
+
         self.__reloadConfig = function() {
+            self.loadingConfig = true;
             return cleepService.getModuleConfig('freemobilesms')
                 .then(function(config) {
                     self.__loadFromConfig(config);
                     return config;
+                })
+                .finally(function() {
+                    self.loadingConfig = false;
                 });
         };
 
@@ -34,12 +55,18 @@ function(toast, freemobilesmsService, cleepService) {
         };
 
         self.setCredentials = function() {
-            if (!self.userid) {
-                toast.error('Please fill the user id');
+            const userid = String(self.userid || '').trim();
+            if (!/^\d{8}$/.test(userid)) {
+                toast.error('User id must be exactly 8 digits');
                 return;
             }
+            if (!self.hasCredentials && !String(self.apikey || '').trim()) {
+                toast.error('Please fill the API key');
+                return;
+            }
+
             self.loading = true;
-            freemobilesmsService.setCredentials(self.userid, self.apikey)
+            freemobilesmsService.setCredentials(userid, self.apikey)
                 .then(function(resp) {
                     if (resp && resp.error) {
                         return null;
@@ -58,6 +85,10 @@ function(toast, freemobilesmsService, cleepService) {
         };
 
         self.test = function() {
+            if (!self.hasCredentials) {
+                toast.error('Please save credentials first');
+                return;
+            }
             self.loading = true;
             freemobilesmsService.test()
                 .then(function(resp) {

@@ -13,6 +13,8 @@ from cleep.libs.tests.common import get_log_level
 from backend.freemobilesms import Freemobilesms
 
 LOG_LEVEL = get_log_level()
+USER_ID = "12345678"
+API_KEY = "apikey"
 
 
 class TestsFreemobilesms(unittest.TestCase):
@@ -32,11 +34,11 @@ class TestsFreemobilesms(unittest.TestCase):
 
     def test_get_module_config_hides_apikey(self):
         self.init_context()
-        self.app._get_config = Mock(return_value={"userid": "useriddd", "apikey": "secret"})
+        self.app._get_config = Mock(return_value={"userid": USER_ID, "apikey": "secret"})
 
         config = self.app.get_module_config()
 
-        self.assertEqual(config, {"userid": "useriddd", "configured": True})
+        self.assertEqual(config, {"userid": USER_ID, "configured": True})
         self.assertNotIn("apikey", config)
 
     def test_get_module_config_not_configured(self):
@@ -51,38 +53,49 @@ class TestsFreemobilesms(unittest.TestCase):
         self.init_context()
         self.app._update_config = Mock()
 
-        self.app.set_credentials("useriddd", "apikey")
+        self.app.set_credentials(USER_ID, API_KEY)
 
-        self.app._update_config.assert_called_with({"userid": "useriddd", "apikey": "apikey"})
+        self.app._update_config.assert_called_with({"userid": USER_ID, "apikey": API_KEY})
+
+    def test_set_credentials_strips_whitespace(self):
+        self.init_context()
+        self.app._update_config = Mock()
+
+        self.app.set_credentials(" 12345678 ", "  secret  ")
+
+        self.app._update_config.assert_called_with({"userid": USER_ID, "apikey": "secret"})
 
     def test_set_credentials_keeps_previous_apikey(self):
         self.init_context()
-        self.app._get_config = Mock(return_value={"userid": "olduserid", "apikey": "kept"})
+        self.app._get_config = Mock(return_value={"userid": "87654321", "apikey": "kept"})
         self.app._update_config = Mock()
 
-        self.app.set_credentials("useriddd", "")
+        self.app.set_credentials(USER_ID, "")
 
-        self.app._update_config.assert_called_with({"userid": "useriddd"})
+        self.app._update_config.assert_called_with({"userid": USER_ID})
 
     def test_set_credentials_requires_apikey_when_none_stored(self):
         self.init_context()
         self.app._get_config = Mock(return_value={"userid": None, "apikey": None})
 
         with self.assertRaises(CommandError) as cm:
-            self.app.set_credentials("useriddd", "")
+            self.app.set_credentials(USER_ID, "")
         self.assertEqual(str(cm.exception), "Please fill the API key")
 
     def test_set_credentials_invalid_parameters(self):
         self.init_context()
 
         with self.assertRaises(InvalidParameter) as cm:
-            self.app.set_credentials("userid", "apikey")
-        self.assertEqual(str(cm.exception), "Userid must be 8 characters long")
+            self.app.set_credentials("1234567", API_KEY)
+        self.assertEqual(str(cm.exception), "Userid must be 8 digits")
+        with self.assertRaises(InvalidParameter) as cm:
+            self.app.set_credentials("abcdefgh", API_KEY)
+        self.assertEqual(str(cm.exception), "Userid must be 8 digits")
         with self.assertRaises(MissingParameter) as cm:
-            self.app.set_credentials(None, "apikey")
+            self.app.set_credentials(None, API_KEY)
         self.assertEqual(str(cm.exception), 'Parameter "userid" is missing')
         with self.assertRaises(InvalidParameter) as cm:
-            self.app.set_credentials("", "apikey")
+            self.app.set_credentials("", API_KEY)
         self.assertEqual(str(cm.exception), 'Parameter "userid" is invalid (specified="")')
 
     @responses.activate
@@ -90,10 +103,10 @@ class TestsFreemobilesms(unittest.TestCase):
         self.init_context()
         responses.add(
             responses.GET,
-            "https://smsapi.free-mobile.fr/sendmsg?user=useriddd&pass=apikey&msg=test",
+            "https://smsapi.free-mobile.fr/sendmsg?user=%s&pass=%s&msg=test" % (USER_ID, API_KEY),
             status=200,
         )
-        self.app._get_config = Mock(return_value={"userid": "useriddd", "apikey": "apikey"})
+        self.app._get_config = Mock(return_value={"userid": USER_ID, "apikey": API_KEY})
 
         result = self.app.send_sms("test")
 
@@ -112,10 +125,10 @@ class TestsFreemobilesms(unittest.TestCase):
         self.init_context()
         responses.add(
             responses.GET,
-            "https://smsapi.free-mobile.fr/sendmsg?user=useriddd&pass=apikey&msg=test",
+            "https://smsapi.free-mobile.fr/sendmsg?user=%s&pass=%s&msg=test" % (USER_ID, API_KEY),
             status=402,
         )
-        self.app._get_config = Mock(return_value={"userid": "useriddd", "apikey": "apikey"})
+        self.app._get_config = Mock(return_value={"userid": USER_ID, "apikey": API_KEY})
 
         with self.assertRaises(CommandError) as cm:
             self.app.send_sms("test")
@@ -126,25 +139,37 @@ class TestsFreemobilesms(unittest.TestCase):
         self.init_context()
         responses.add(
             responses.GET,
-            "https://smsapi.free-mobile.fr/sendmsg?user=useriddd&pass=apikey&msg=test",
+            "https://smsapi.free-mobile.fr/sendmsg?user=%s&pass=%s&msg=test" % (USER_ID, API_KEY),
             body=Exception("Test error"),
             status=404,
         )
-        self.app._get_config = Mock(return_value={"userid": "useriddd", "apikey": "apikey"})
+        self.app._get_config = Mock(return_value={"userid": USER_ID, "apikey": API_KEY})
 
         with self.assertRaises(CommandError) as cm:
             self.app.send_sms("test")
         self.assertEqual(str(cm.exception), "Internal error (see logs)")
+
+    def test_send_sms_does_not_log_api_key(self):
+        self.init_context()
+        self.app._get_config = Mock(return_value={"userid": USER_ID, "apikey": "supersecret"})
+        self.app._Freemobilesms__send_request = Mock(return_value=200)
+        self.app.logger.debug = Mock()
+
+        self.app.send_sms("hello")
+
+        for call in self.app.logger.debug.call_args_list:
+            rendered = " ".join(str(arg) for arg in call[0])
+            self.assertNotIn("supersecret", rendered)
 
     @responses.activate
     def test_test(self):
         self.init_context()
         responses.add(
             responses.GET,
-            "https://smsapi.free-mobile.fr/sendmsg?user=useriddd&pass=apikey&msg=Hello+this+is+Cleep",
+            "https://smsapi.free-mobile.fr/sendmsg?user=%s&pass=%s&msg=Hello+this+is+Cleep" % (USER_ID, API_KEY),
             status=200,
         )
-        self.app._get_config = Mock(return_value={"userid": "useriddd", "apikey": "apikey"})
+        self.app._get_config = Mock(return_value={"userid": USER_ID, "apikey": API_KEY})
 
         result = self.app.test()
 
@@ -155,10 +180,10 @@ class TestsFreemobilesms(unittest.TestCase):
         self.init_context()
         responses.add(
             responses.GET,
-            "https://smsapi.free-mobile.fr/sendmsg?user=useriddd&pass=apikey&msg=Intruder+detected",
+            "https://smsapi.free-mobile.fr/sendmsg?user=%s&pass=%s&msg=Intruder+detected" % (USER_ID, API_KEY),
             status=200,
         )
-        self.app._get_config = Mock(return_value={"userid": "useriddd", "apikey": "apikey"})
+        self.app._get_config = Mock(return_value={"userid": USER_ID, "apikey": API_KEY})
 
         result = self.app.on_render("AlertProfile", {"message": "Intruder detected"})
 
@@ -179,10 +204,10 @@ class TestsFreemobilesms(unittest.TestCase):
         self.init_context()
         responses.add(
             responses.GET,
-            "https://smsapi.free-mobile.fr/sendmsg?user=useriddd&pass=apikey&msg=Intruder+detected",
+            "https://smsapi.free-mobile.fr/sendmsg?user=%s&pass=%s&msg=Intruder+detected" % (USER_ID, API_KEY),
             status=404,
         )
-        self.app._get_config = Mock(return_value={"userid": "useriddd", "apikey": "apikey"})
+        self.app._get_config = Mock(return_value={"userid": USER_ID, "apikey": API_KEY})
 
         result = self.app.on_render("AlertProfile", {"message": "Intruder detected"})
 
@@ -193,15 +218,24 @@ class TestsFreemobilesms(unittest.TestCase):
         self.init_context()
         responses.add(
             responses.GET,
-            "https://smsapi.free-mobile.fr/sendmsg?user=useriddd&pass=apikey&msg=Intruder+detected",
+            "https://smsapi.free-mobile.fr/sendmsg?user=%s&pass=%s&msg=Intruder+detected" % (USER_ID, API_KEY),
             body=Exception("Test error"),
             status=404,
         )
-        self.app._get_config = Mock(return_value={"userid": "useriddd", "apikey": "apikey"})
+        self.app._get_config = Mock(return_value={"userid": USER_ID, "apikey": API_KEY})
 
         result = self.app.on_render("AlertProfile", {"message": "Intruder detected"})
 
         self.assertFalse(result)
+
+    def test_on_render_empty_message(self):
+        self.init_context()
+        self.app._Freemobilesms__deliver_sms = Mock(return_value=200)
+
+        result = self.app.on_render("AlertProfile", {})
+
+        self.assertTrue(result)
+        self.app._Freemobilesms__deliver_sms.assert_called_with("No message")
 
 
 if __name__ == "__main__":

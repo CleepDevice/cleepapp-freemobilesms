@@ -19,7 +19,7 @@ class Freemobilesms(CleepRenderer):
     """
 
     MODULE_AUTHOR = "Cleep"
-    MODULE_VERSION = "1.2.0"
+    MODULE_VERSION = "2.0.0"
     MODULE_PRICE = 0.0
     MODULE_CATEGORY = "SERVICE"
     MODULE_DEPS = []
@@ -42,6 +42,7 @@ class Freemobilesms(CleepRenderer):
     RENDERER_PROFILES = [AlertProfile]
 
     FREEMOBILESMS_API_URL = "https://smsapi.free-mobile.fr/sendmsg"
+    FREEMOBILESMS_TIMEOUT_S = 5.0
     FREEMOBILESMS_RESPONSE = {
         200: "Message sent",
         400: "Missing parameter",
@@ -85,12 +86,17 @@ class Freemobilesms(CleepRenderer):
         Set FreemobileSms credentials
 
         Args:
-            userid (str): userid (8 characters)
+            userid (str): userid (8 digits)
             apikey (str, optional): API key. Empty/None keeps the previously stored key.
 
         Returns:
             bool: True if credentials saved successfully
         """
+        if isinstance(userid, str):
+            userid = userid.strip()
+        if isinstance(apikey, str):
+            apikey = apikey.strip() or None
+
         self._check_parameters(
             [
                 {
@@ -99,8 +105,8 @@ class Freemobilesms(CleepRenderer):
                     "type": str,
                     "none": False,
                     "empty": False,
-                    "validator": lambda val: len(val) == 8,
-                    "message": "Userid must be 8 characters long",
+                    "validator": lambda val: len(val) == 8 and val.isdigit(),
+                    "message": "Userid must be 8 digits",
                 },
                 {
                     "name": "apikey",
@@ -133,25 +139,18 @@ class Freemobilesms(CleepRenderer):
         Raises:
             CommandError: credentials missing or Free Mobile API error
         """
-        user_id, api_key = self.__get_credentials()
-        params = urlencode({"user": user_id, "pass": api_key, "msg": message})
-        self.logger.debug("Request params: %s", params)
-
         try:
-            status = self.__send_request(params)
+            status = self.__deliver_sms(message)
+        except CommandError:
+            raise
         except Exception as error:
-            self.logger.exception("Error sending sms during test:")
+            self.logger.exception("Error sending sms:")
             raise CommandError("Internal error (see logs)") from error
 
         if status != 200:
-            message = self.FREEMOBILESMS_RESPONSE.get(status, f"Unknown error [{status}]")
-            self.logger.error(
-                "Error sending test SMS: %s [%s]",
-                message,
-                status,
-            )
-            raise CommandError(message)
-
+            error_message = self.FREEMOBILESMS_RESPONSE.get(status, "Unknown error [%s]" % status)
+            self.logger.error("Error sending SMS: %s [%s]", error_message, status)
+            raise CommandError(error_message)
         return True
 
     def test(self):
@@ -177,37 +176,26 @@ class Freemobilesms(CleepRenderer):
         Returns:
             bool: True if render succeed, False otherwise
         """
+        message = (profile_values or {}).get("message") or "No message"
         try:
-            user_id, api_key = self.__get_credentials()
-        except Exception:
+            status = self.__deliver_sms(message)
+        except CommandError:
             self.logger.warning("Unable to send SMS because credentials are not configured")
             return False
-
-        try:
-            params = urlencode(
-                {
-                    "user": user_id,
-                    "pass": api_key,
-                    "msg": profile_values.get("message", "No message"),
-                }
-            )
-
-            status = self.__send_request(params)
-
-            if status != 200:
-                self.logger.error(
-                    "Unable to send SMS: %s [%s]",
-                    self.FREEMOBILESMS_RESPONSE.get(status, f"Unknown error [{status}]"),
-                    status,
-                )
-                return False
-
-            self.logger.info("SMS sent successfully")
-            return True
-
         except Exception:
             self.logger.exception("Unable to send sms:")
             return False
+
+        if status != 200:
+            self.logger.error(
+                "Unable to send SMS: %s [%s]",
+                self.FREEMOBILESMS_RESPONSE.get(status, "Unknown error [%s]" % status),
+                status,
+            )
+            return False
+
+        self.logger.info("SMS sent successfully")
+        return True
 
     def __get_credentials(self):
         """
@@ -227,6 +215,26 @@ class Freemobilesms(CleepRenderer):
 
         return userid, apikey
 
+    def __deliver_sms(self, message):
+        """
+        Build the Free Mobile request and return the HTTP status code.
+
+        Args:
+            message (str): SMS body
+
+        Returns:
+            int: HTTP status code
+
+        Raises:
+            CommandError: missing credentials
+            Exception: network / request failures
+        """
+        user_id, api_key = self.__get_credentials()
+        params = urlencode({"user": user_id, "pass": api_key, "msg": message or ""})
+        # Never log the query string — it contains the API key.
+        self.logger.debug("Sending SMS (%s chars)", len(message or ""))
+        return self.__send_request(params)
+
     def __send_request(self, params):
         """
         Send request to Free Mobile SMS API
@@ -237,10 +245,8 @@ class Freemobilesms(CleepRenderer):
         Returns:
             int: response status code
         """
-        url = f"{self.FREEMOBILESMS_API_URL}?{params}"
-        self.logger.debug("Request url: %s", url)
-        response = requests.get(url, timeout=2.0)
+        url = "%s?%s" % (self.FREEMOBILESMS_API_URL, params)
+        response = requests.get(url, timeout=self.FREEMOBILESMS_TIMEOUT_S)
         status = response.status_code
-        self.logger.debug("Request response status: %s", status)
-
+        self.logger.debug("Free Mobile SMS API status: %s", status)
         return status
