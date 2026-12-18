@@ -4,4 +4,4 @@
 
 FreemobileSMS application for CleepOS.
 
-This application offers a way to send SMS freely for FreeMobile customers.
+Sends free SMS alerts to Free Mobile subscribers via the official notification API. Configure your user id and API key from [Mon compte Free Mobile](https://mobile.free.fr/moncompte) (*Notifications par SMS*), then use **Send test** to validate.

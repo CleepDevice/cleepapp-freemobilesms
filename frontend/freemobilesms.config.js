@@ -1,5 +1,5 @@
 /**
- * FreemobileSms config directive
+ * FreemobileSms config component
  * Handle freemobilesms configuration
  */
 angular
@@ -7,35 +7,67 @@ angular
 .directive('freemobilesmsConfigComponent', ['toastService', 'freemobilesmsService', 'cleepService',
 function(toast, freemobilesmsService, cleepService) {
 
-    var freemobilesmsController = function() {
-        var self = this;
+    const freemobilesmsController = function() {
+        const self = this;
         self.userid = '';
         self.apikey = '';
+        self.hasCredentials = false;
+        self.loading = false;
 
         self.$onInit = function() {
-            cleepService.getModuleConfig('freemobilesms')
+            self.__reloadConfig();
+        };
+
+        self.__reloadConfig = function() {
+            return cleepService.getModuleConfig('freemobilesms')
                 .then(function(config) {
-                    self.userid = config.userid;
-                    self.apikey = config.apikey;
+                    self.__loadFromConfig(config);
+                    return config;
                 });
         };
 
+        self.__loadFromConfig = function(config) {
+            self.userid = (config && config.userid) || '';
+            // API key is never returned by the backend
+            self.apikey = '';
+            self.hasCredentials = !!(config && config.configured);
+        };
+
         self.setCredentials = function() {
+            if (!self.userid) {
+                toast.error('Please fill the user id');
+                return;
+            }
+            self.loading = true;
             freemobilesmsService.setCredentials(self.userid, self.apikey)
-                .then(function() {
-                    return cleepService.reloadModuleConfig('freemobilesms');
+                .then(function(resp) {
+                    if (resp && resp.error) {
+                        return null;
+                    }
+                    return self.__reloadConfig();
                 })
                 .then(function(config) {
-                    self.userid = config.userid;
-                    self.apikey = config.apikey;
-                    toast.success('Configuration saved. Please use test button to validate credentials.');
+                    if (!config) {
+                        return;
+                    }
+                    toast.success('Configuration saved. Use Send test to validate.');
+                })
+                .finally(function() {
+                    self.loading = false;
                 });
         };
 
         self.test = function() {
+            self.loading = true;
             freemobilesmsService.test()
-                .then(function() {
-                    toast.success('Sms sent. Check your phone.');
+                .then(function(resp) {
+                    if (resp && resp.error) {
+                        return;
+                    }
+                    toast.success('SMS sent. Check your phone.');
+                })
+                .finally(function() {
+                    self.loading = false;
                 });
         };
     };

@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 
 from urllib.parse import urlencode
+
 import requests
 from cleep.core import CleepRenderer
 from cleep.exception import CommandError
@@ -13,11 +14,12 @@ __all__ = ["Freemobilesms"]
 class Freemobilesms(CleepRenderer):
     """
     FreemobileSms application.
-    this application is able to render core.alert.send events
+
+    Renders ``AlertProfile`` alerts as SMS via the Free Mobile notification API.
     """
 
     MODULE_AUTHOR = "Cleep"
-    MODULE_VERSION = "1.1.0"
+    MODULE_VERSION = "1.2.0"
     MODULE_PRICE = 0.0
     MODULE_CATEGORY = "SERVICE"
     MODULE_DEPS = []
@@ -52,19 +54,39 @@ class Freemobilesms(CleepRenderer):
         """
         Constructor
 
-        Params:
+        Args:
             bootstrap (dict): bootstrap objects
-            debug_enabled: debug status
+            debug_enabled (bool): debug status
         """
         CleepRenderer.__init__(self, bootstrap, debug_enabled)
 
-    def set_credentials(self, userid, apikey):
+    def get_module_config(self):
+        """
+        Return module configuration for the UI (API key is never exposed).
+
+        Returns:
+            dict: configuration::
+
+                {
+                    userid (str|None): Free Mobile user id,
+                    configured (bool): True when userid and API key are stored,
+                }
+        """
+        config = self._get_config()
+        userid = config.get("userid")
+        apikey = config.get("apikey")
+        return {
+            "userid": userid,
+            "configured": bool(userid) and bool(apikey),
+        }
+
+    def set_credentials(self, userid, apikey=None):
         """
         Set FreemobileSms credentials
 
-        Params:
-            userid (str): userid
-            apikey (str): apikey
+        Args:
+            userid (str): userid (8 characters)
+            apikey (str, optional): API key. Empty/None keeps the previously stored key.
 
         Returns:
             bool: True if credentials saved successfully
@@ -84,13 +106,19 @@ class Freemobilesms(CleepRenderer):
                     "name": "apikey",
                     "value": apikey,
                     "type": str,
-                    "none": False,
-                    "empty": False,
+                    "none": True,
+                    "empty": True,
                 },
             ]
         )
 
-        return self._update_config({"userid": userid, "apikey": apikey})
+        data = {"userid": userid}
+        if apikey:
+            data["apikey"] = apikey
+        elif not self._get_config().get("apikey"):
+            raise CommandError("Please fill the API key")
+
+        return self._update_config(data)
 
     def send_sms(self, message):
         """
@@ -98,6 +126,12 @@ class Freemobilesms(CleepRenderer):
 
         Args:
             message (str): message to send
+
+        Returns:
+            bool: True if the SMS was accepted by Free Mobile
+
+        Raises:
+            CommandError: credentials missing or Free Mobile API error
         """
         user_id, api_key = self.__get_credentials()
         params = urlencode({"user": user_id, "pass": api_key, "msg": message})
@@ -110,9 +144,7 @@ class Freemobilesms(CleepRenderer):
             raise CommandError("Internal error (see logs)") from error
 
         if status != 200:
-            message = self.FREEMOBILESMS_RESPONSE.get(
-                status, f"Unknown error [{status}]"
-            )
+            message = self.FREEMOBILESMS_RESPONSE.get(status, f"Unknown error [{status}]")
             self.logger.error(
                 "Error sending test SMS: %s [%s]",
                 message,
@@ -136,7 +168,7 @@ class Freemobilesms(CleepRenderer):
 
     def on_render(self, profile_name, profile_values):
         """
-        On render profile
+        Render an alert profile as SMS
 
         Args:
             profile_name (str): profile name
@@ -148,9 +180,7 @@ class Freemobilesms(CleepRenderer):
         try:
             user_id, api_key = self.__get_credentials()
         except Exception:
-            self.logger.warning(
-                "Unable to send SMS because credentials are not configured"
-            )
+            self.logger.warning("Unable to send SMS because credentials are not configured")
             return False
 
         try:
@@ -167,9 +197,7 @@ class Freemobilesms(CleepRenderer):
             if status != 200:
                 self.logger.error(
                     "Unable to send SMS: %s [%s]",
-                    self.FREEMOBILESMS_RESPONSE.get(
-                        status, f"Unknown error [{status}]"
-                    ),
+                    self.FREEMOBILESMS_RESPONSE.get(status, f"Unknown error [{status}]"),
                     status,
                 )
                 return False
@@ -183,41 +211,31 @@ class Freemobilesms(CleepRenderer):
 
     def __get_credentials(self):
         """
-        Get credentials from command parameters or config
+        Get credentials from config
 
         Returns:
-            tuple: credentials
-
-                (
-                    user id (str): user identifier
-                    api key (str): api key
-                )
+            tuple: ``(user_id, api_key)``
 
         Raises:
-            CommandError: command error exception
-
+            CommandError: when credentials are missing
         """
         config = self._get_config()
-        if (
-            config["userid"] is None
-            or len(config["userid"]) == 0
-            or config["apikey"] is None
-            or len(config["apikey"]) == 0
-        ):
+        userid = config.get("userid")
+        apikey = config.get("apikey")
+        if not userid or not apikey:
             raise CommandError("Please fill credentials first")
 
-        return config["userid"], config["apikey"]
+        return userid, apikey
 
     def __send_request(self, params):
         """
-        Send request to freemobile sms api
+        Send request to Free Mobile SMS API
 
         Args:
-            params (dict): dict of request parameters
+            params (str): url-encoded query string
 
         Returns:
             int: response status code
-
         """
         url = f"{self.FREEMOBILESMS_API_URL}?{params}"
         self.logger.debug("Request url: %s", url)

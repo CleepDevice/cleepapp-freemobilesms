@@ -8,12 +8,14 @@ angular
 function(rpcService) {
     const self = this;
 
-    self.setCredentials = function (userid, apikey) {
-        return rpcService.sendCommand('set_credentials', 'freemobilesms', {'userid':userid, 'apikey':apikey});
+    self.setCredentials = function(userid, apikey) {
+        return rpcService.sendCommand('set_credentials', 'freemobilesms', {
+            userid: userid,
+            apikey: apikey || '',
+        });
     };
 
-    self.test = function () {
+    self.test = function() {
         return rpcService.sendCommand('test', 'freemobilesms');
     };
-
 }]);
